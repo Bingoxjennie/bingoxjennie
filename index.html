@@ -4,21 +4,26 @@
    <meta charset="UTF-8">
    <title>BINGO X JENNIE</title>
    <style>
-       body { font-family: sans-serif; background: #004d40; color: white; text-align: center; padding: 10px; }
-       .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; max-width: 500px; margin: 10px auto; background: #fff; padding: 5px; border-radius: 5px; }
+       body { font-family: sans-serif; background: #004d40; color: white; text-align: center; padding: 20px; }
+       .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; max-width: 500px; margin: 10px auto; background: #fff; padding: 5px; border-radius: 5px; }
        .cell { aspect-ratio: 1; border: 1px solid #004d40; display: flex; align-items: center; justify-content: center; font-weight: bold; background: #fff; color: #004d40; border-radius: 5px; cursor: pointer; }
        .drawn { background: #ffc107 !important; }
-       button { padding: 10px 20px; background: #ffeb3b; border: none; border-radius: 5px; font-weight: bold; cursor: pointer; }
+       button { padding: 15px 30px; background: #ffeb3b; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; font-size: 16px; }
    </style>
 </head>
 <body>
    <h1>BINGO X JENNIE</h1>
-   <div id="setup"><input id="pName" placeholder="ໃສ່ຊື່..."> <button onclick="join()">ເຂົ້າຮ່ວມ</button></div>
+
+   <div id="setup">
+       <input id="pName" placeholder="ໃສ່ຊື່ຂອງທ່ານ..." style="padding:10px; border-radius:5px;"> 
+       <button onclick="join()">ເຂົ້າຮ່ວມເກມ</button>
+   </div>
 
    <div id="lobby" style="display:none;">
-       <h2 id="player-count">ຜູ້ຫຼິ້ນ: 0</h2>
-       <button id="ready-btn" onclick="setReady()">✅ ກົດພ້ອມ</button>
-       <p id="status-msg">ລໍຖ້າຜູ້ອື່ນ...</p>
+       <h2>ລໍຖ້າຜູ້ຫຼິ້ນ...</h2>
+       <h3 id="player-count">ຜູ້ຫຼິ້ນທັງໝົດ: 0 ຄົນ</h3>
+       <button id="ready-btn" onclick="setReady()">✅ ກົດພ້ອມເລີ່ມເກມ</button>
+       <p id="status-msg" style="color: #ffeb3b;"></p>
    </div>
 
    <div id="game" style="display:none;">
@@ -28,44 +33,39 @@
 
    <script type="module">
        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-       import { getDatabase, ref, onValue, update, set } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+       import { getDatabase, ref, onValue, update } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 
        const db = getDatabase(initializeApp({ apiKey: "AIzaSyBOW0m7tdZl95srB6Mh2AcxNp9GQkTITrl", databaseURL: "https://bingoxjennie-default-rtdb.asia-southeast1.firebasedatabase.app", projectId: "bingoxjennie" }));
-       const gameRef = ref(db, 'bingo');
        let pName = "";
 
        window.join = () => {
-           pName = document.getElementById('pName').value;
+           pName = document.getElementById('pName').value.trim();
            if(!pName) return alert("ໃສ່ຊື່ກ່ອນ!");
            document.getElementById('setup').style.display = 'none';
            document.getElementById('lobby').style.display = 'block';
-           update(ref(db, 'bingo/players/' + pName.replace(/\./g, '_')), { ready: false });
+           update(ref(db, 'bingo/players/' + pName), { ready: false });
        };
 
        window.setReady = () => {
-           update(ref(db, 'bingo/players/' + pName.replace(/\./g, '_')), { ready: true });
+           update(ref(db, 'bingo/players/' + pName), { ready: true });
            document.getElementById('ready-btn').disabled = true;
+           document.getElementById('status-msg').innerText = "ລໍຖ້າໝູ່ຄົນອື່ນກົດພ້ອມ...";
        };
 
-       onValue(gameRef, (snap) => {
-           const d = snap.val();
-           if(!d || !d.players) return;
+       onValue(ref(db, 'bingo/players'), (snap) => {
+           const players = snap.val() || {};
+           const playerList = Object.keys(players);
+           document.getElementById('player-count').innerText = "ຜູ້ຫຼິ້ນທັງໝົດ: " + playerList.length + " ຄົນ";
 
-           const players = Object.values(d.players);
-           document.getElementById('player-count').innerText = "ຜູ້ຫຼິ້ນ: " + players.length;
+           const readyPlayers = playerList.filter(name => players[name].ready);
 
-           const readyCount = players.filter(p => p.ready).length;
-           document.getElementById('status-msg').innerText = `ພ້ອມແລ້ວ: ${readyCount} / ${players.length}`;
-
-           // ເລີ່ມເກມເມື່ອທຸກຄົນພ້ອມ ແລະ ມີຜູ້ຫຼິ້ນຫຼາຍກວ່າ 0
-           if(readyCount === players.length && players.length > 0 && !d.gameStarted) {
+           // ເງື່ອນໄຂ: ຕ້ອງມີຢ່າງໜ້ອຍ 2 ຄົນ ແລະ ທຸກຄົນທີ່ເຂົ້າມາຕ້ອງກົດພ້ອມ
+           if(playerList.length >= 2 && readyPlayers.length === playerList.length) {
                document.getElementById('lobby').style.display = 'none';
                document.getElementById('game').style.display = 'block';
-               generateNewBoard();
+               // ເລີ່ມເກມ...
            }
        });
-
-       function generateNewBoard() { /* ໂຄດສ້າງກະດານໃໝ່ຄືເກົ່າ */ }
    </script>
 </body>
 </html>
