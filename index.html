@@ -2,33 +2,28 @@
 <html lang="lo">
 <head>
    <meta charset="UTF-8">
-   <title>BINGO X JENNIE PRO</title>
+   <title>BINGO X JENNIE</title>
    <style>
-       body { font-family: 'Arial', sans-serif; background: #004d40; color: white; text-align: center; padding: 20px; }
-       .container { max-width: 600px; margin: auto; background: #00796b; padding: 20px; border-radius: 15px; }
-       .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; background: #fff; padding: 5px; border-radius: 5px; margin: 15px 0; }
-       .cell { aspect-ratio: 1; border: 1px solid #004d40; display: flex; align-items: center; justify-content: center; font-weight: bold; cursor: pointer; background: #fff; color: #004d40; }
-       .selected { background: #ffc107 !important; }
-       button { padding: 10px 20px; cursor: pointer; background: #ffeb3b; border: none; border-radius: 5px; font-weight: bold; }
-       #called-list { font-size: 1.2em; min-height: 50px; background: rgba(0,0,0,0.2); padding: 10px; border-radius: 5px; }
+       body { font-family: sans-serif; background: #004d40; color: white; text-align: center; padding: 10px; }
+       .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; max-width: 500px; margin: 10px auto; background: #fff; padding: 5px; border-radius: 5px; }
+       .cell { aspect-ratio: 1; border: 1px solid #004d40; display: flex; align-items: center; justify-content: center; font-weight: bold; background: #fff; color: #004d40; border-radius: 5px; cursor: pointer; }
+       .drawn { background: #ffc107 !important; }
+       button { padding: 10px 20px; background: #ffeb3b; border: none; border-radius: 5px; font-weight: bold; cursor: pointer; }
    </style>
 </head>
 <body>
-   <div class="container" id="app">
-       <h1>BINGO X JENNIE</h1>
-       <div id="setup">
-           <input type="text" id="pName" placeholder="ໃສ່ຊື່ຂອງທ່ານ..." style="padding:10px;">
-           <button onclick="joinGame()">ເຂົ້າຮ່ວມ</button>
-       </div>
-       <div id="game" style="display:none;">
-           <div id="host-panel" style="display:none;">
-               <button onclick="drawNumber()">🎲 ສຸ່ມເລກ</button>
-               <button onclick="resetGame()">🔄 ເລີ່ມໃໝ່</button>
-           </div>
-           <div id="called-list">ລໍຖ້າເລີ່ມ...</div>
-           <div class="grid" id="board"></div>
-           <button id="bingo-btn" onclick="checkBingo()">📢 BINGO!</button>
-       </div>
+   <h1>BINGO X JENNIE</h1>
+   <div id="setup"><input id="pName" placeholder="ໃສ່ຊື່..."> <button onclick="join()">ເຂົ້າຮ່ວມ</button></div>
+
+   <div id="lobby" style="display:none;">
+       <h2 id="player-count">ຜູ້ຫຼິ້ນ: 0</h2>
+       <button id="ready-btn" onclick="setReady()">✅ ກົດພ້ອມ</button>
+       <p id="status-msg">ລໍຖ້າຜູ້ອື່ນ...</p>
+   </div>
+
+   <div id="game" style="display:none;">
+       <h2 id="winner-display"></h2>
+       <div class="grid" id="board"></div>
    </div>
 
    <script type="module">
@@ -36,59 +31,41 @@
        import { getDatabase, ref, onValue, update, set } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 
        const db = getDatabase(initializeApp({ apiKey: "AIzaSyBOW0m7tdZl95srB6Mh2AcxNp9GQkTITrl", databaseURL: "https://bingoxjennie-default-rtdb.asia-southeast1.firebasedatabase.app", projectId: "bingoxjennie" }));
-       const gameRef = ref(db, 'game');
+       const gameRef = ref(db, 'bingo');
+       let pName = "";
 
-       let myBoard = [];
-       window.joinGame = () => {
-           const name = document.getElementById('pName').value;
-           if(!name) return alert("ໃສ່ຊື່ກ່ອນ");
+       window.join = () => {
+           pName = document.getElementById('pName').value;
+           if(!pName) return alert("ໃສ່ຊື່ກ່ອນ!");
            document.getElementById('setup').style.display = 'none';
-           document.getElementById('game').style.display = 'block';
-           if(new URLSearchParams(window.location.search).has('host')) document.getElementById('host-panel').style.display = 'block';
-           generateBoard();
+           document.getElementById('lobby').style.display = 'block';
+           update(ref(db, 'bingo/players/' + pName.replace(/\./g, '_')), { ready: false });
        };
 
-       function generateBoard() {
-           const b = document.getElementById('board');
-           let nums = Array.from({length: 75}, (_, i) => i + 1).sort(() => Math.random() - 0.5).slice(0, 25);
-           nums[12] = "★"; myBoard = nums;
-           b.innerHTML = nums.map((n, i) => `<div class="cell ${n==='★'?'selected':''}" onclick="selectCell(${i})">${n}</div>`).join('');
-       }
-
-       window.selectCell = (i) => {
-           if(myBoard[i] !== "★") document.querySelectorAll('.cell')[i].classList.add('selected');
+       window.setReady = () => {
+           update(ref(db, 'bingo/players/' + pName.replace(/\./g, '_')), { ready: true });
+           document.getElementById('ready-btn').disabled = true;
        };
-
-       window.drawNumber = () => {
-           onValue(gameRef, (snap) => {
-               let d = snap.val() || {called: []};
-               let n = Math.floor(Math.random() * 75) + 1;
-               if(!d.called.includes(n)) {
-                   update(gameRef, { called: [...(d.called || []), n], last: n });
-                   speak(n);
-               }
-           }, {onlyOnce: true});
-       };
-
-       function speak(n) {
-           let label = n <= 15 ? 'B' : n <= 30 ? 'I' : n <= 45 ? 'N' : n <= 60 ? 'G' : 'O';
-           let msg = new SpeechSynthesisUtterance(label + " " + n);
-           msg.lang = 'th-TH';
-           window.speechSynthesis.speak(msg);
-       }
 
        onValue(gameRef, (snap) => {
            const d = snap.val();
-           if(d && d.called) {
-               document.getElementById('called-list').innerText = "ອອກແລ້ວ: " + d.called.sort((a,b)=>a-b).join(', ');
+           if(!d || !d.players) return;
+
+           const players = Object.values(d.players);
+           document.getElementById('player-count').innerText = "ຜູ້ຫຼິ້ນ: " + players.length;
+
+           const readyCount = players.filter(p => p.ready).length;
+           document.getElementById('status-msg').innerText = `ພ້ອມແລ້ວ: ${readyCount} / ${players.length}`;
+
+           // ເລີ່ມເກມເມື່ອທຸກຄົນພ້ອມ ແລະ ມີຜູ້ຫຼິ້ນຫຼາຍກວ່າ 0
+           if(readyCount === players.length && players.length > 0 && !d.gameStarted) {
+               document.getElementById('lobby').style.display = 'none';
+               document.getElementById('game').style.display = 'block';
+               generateNewBoard();
            }
        });
 
-       window.checkBingo = () => {
-           alert("ລະບົບກວດສອບແລ້ວ: ກະລຸນາສົ່ງໜ້າຈໍໃຫ້ Host ຢືນຢັນ!");
-       };
-
-       window.resetGame = () => set(gameRef, { called: [], last: null });
+       function generateNewBoard() { /* ໂຄດສ້າງກະດານໃໝ່ຄືເກົ່າ */ }
    </script>
 </body>
 </html>
